@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GTA: Fake City Ultimate 2D</title>
+    <style>
+        /* --- GENERAL STYLES --- */
+        body {
+            margin: 0;
+            background-color: #111;
+            font-family: 'Arial', sans-serif;
+            color: white;
+            overflow: hidden;
+            height: 100vh;
+            user-select: none;
+        }
+
+        .hidden { display: none !important; }
+
+        /* BRIGHTNESS OVERLAY (Sits on top of everything) */
+        #brightness-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: black;
+            opacity: 0;
+            pointer-events: none; /* Let clicks pass through */
+            z-index: 9999;
+        }
+
+        /* --- 1. MENU SCREEN --- */
+        #menu-screen {
+            background: radial-gradient(circle, #333 0%, #000 100%);
+            height: 100%;
+            display: flex;
+            align-items: center;
+            padding-left: 100px;
+        }
+
+        .logo {
+            font-size: 60px;
+            font-style: italic;
+            font-weight: bold;
+            line-height: 0.9;
+            margin-bottom: 40px;
+            text-shadow: 3px 3px 0 #000;
+        }
+        .logo span { color: #4CAF50; font-size: 70px; }
+
+        ul { list-style: none; padding: 0; }
+        li {
+            font-size: 32px;
+            color: #ccc;
+            margin: 10px 0;
+            cursor: pointer;
+            transition: 0.2s;
+            text-transform: uppercase;
+            font-weight: bold;
+        }
+        li:hover {
+            color: #ffb700;
+            transform: scale(1.1) translateX(20px);
+            text-shadow: 0 0 10px #ffb700;
+        }
+
+        /* --- 2. SETTINGS SCREEN --- */
+        #settings-screen {
+            background: #222;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .settings-container {
+            width: 500px;
+            background: #333;
+            padding: 40px;
+            border: 2px solid #555;
+            box-shadow: 0 0 20px black;
+        }
+        .setting-row { margin-bottom: 25px; }
+        .setting-row label { display: block; font-size: 20px; margin-bottom: 10px; color: #ffb700; }
+        
+        input[type="range"] { width: 100%; cursor: pointer; }
+        input[type="color"] { width: 100%; height: 40px; cursor: pointer; border: none; }
+
+        /* --- 3. GAME SCREEN --- */
+        #game-screen {
+            height: 100%;
+            position: relative;
+            background-color: #222;
+        }
+        
+        canvas { display: block; width: 100%; height: 100%; }
+
+        .hud-money { position: absolute; top: 20px; right: 20px; font-size: 30px; color: #85bb65; font-weight: bold; text-shadow: 2px 2px 0 #000; pointer-events: none;}
+        .hud-wanted { position: absolute; top: 60px; right: 20px; font-size: 20px; color: white; text-shadow: 2px 2px 0 #000; pointer-events: none;}
+        
+        .hud-mission {
+            position: absolute; bottom: 50px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.8); border-left: 5px solid #ffb700; padding: 15px; width: 400px;
+            pointer-events: none;
+        }
+        .hud-mission h3 { margin: 0; color: #ffb700; text-transform: uppercase; }
+
+        .back-btn {
+            position: absolute; top: 20px; left: 20px;
+            padding: 10px 20px; background: rgba(0,0,0,0.8); color: white; border: 1px solid white; cursor: pointer; z-index: 100;
+        }
+        .back-btn:hover { background: white; color: black; }
+
+        /* --- 4. ONLINE LOBBY --- */
+        #online-screen {
+            background: radial-gradient(circle, #222 0%, #000 100%);
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .lobby-container {
+            width: 600px;
+            background: #222;
+            border: 2px solid #444;
+            padding: 20px;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+            position: relative;
+        }
+        .lobby-header { font-size: 24px; border-bottom: 1px solid #555; padding-bottom: 10px; margin-bottom: 20px; display: flex; justify-content: space-between; }
+        .player-list { height: 300px; overflow-y: auto; font-family: 'Courier New', monospace; }
+        .player-row { padding: 8px; border-bottom: 1px solid #333; display: flex; justify-content: space-between; }
+        .player-row:nth-child(odd) { background: #2a2a2a; }
+        .bot-tag { background: #555; font-size: 10px; padding: 2px 5px; border-radius: 3px; margin-left: 10px; }
+        
+        .spinner { border: 4px solid rgba(255,255,255,0.1); border-top: 4px solid #3498db; border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        #start-online-btn {
+            width: 100%;
+            padding: 15px;
+            background: #4CAF50;
+            color: white;
+            font-size: 20px;
+            font-weight: bold;
+            border: none;
+            cursor: pointer;
+            margin-top: 20px;
+            display: none; 
+        }
+        #start-online-btn:hover { background: #45a049; }
+
+    </style>
+</head>
+<body>
+
+    <div id="brightness-overlay"></div>
+
+    <div id="menu-screen">
+        <div class="menu-content">
+            <div class="logo">GRAND THEFT <br> AUTO <br> <span>FAKE CITY</span></div>
+            <ul>
+                <li onclick="startGame('story')">Story Mode</li>
+                <li onclick="startGame('online')">Online</li>
+                <li onclick="openSettings()">Settings</li>
+                <li onclick="window.close()">Quit</li>
+            </ul>
+        </div>
+    </div>
+
+    <div id="settings-screen" class="hidden">
+        <div class="settings-container">
+            <h2 style="text-align: center; margin-top: 0;">SETTINGS</h2>
+            
+            <div class="setting-row">
+                <label>Steering Sensitivity</label>
+                <input type="range" id="sens-slider" min="0.5" max="2.5" step="0.1" value="1.0" oninput="updateSettings()">
+            </div>
+
+            <div class="setting-row">
+                <label>Brightness</label>
+                <input type="range" id="bright-slider" min="0" max="0.9" step="0.1" value="0" oninput="updateSettings()">
+            </div>
+
+            <div class="setting-row">
+                <label>Car Color</label>
+                <input type="color" id="color-picker" value="#3498db" oninput="updateSettings()">
+            </div>
+            
+            <div class="setting-row">
+                <label>Bot Traffic Density</label>
+                <input type="range" id="traffic-slider" min="0" max="20" step="1" value="5" oninput="updateSettings()">
+            </div>
+
+            <button class="back-btn" style="position: relative; top: auto; left: auto; width: 100%; margin-top: 20px;" onclick="goBack()">Save & Back</button>
+        </div>
+    </div>
+
+    <div id="game-screen" class="hidden">
+        <canvas id="gameCanvas"></canvas>
+        <button class="back-btn" onclick="goBack()">ESC: Menu</button>
+        <div class="hud-money" id="money-display">$0</div>
+        <div class="hud-wanted">⭐⭐⭐⭐⭐</div>
+        <div class="hud-mission">
+            <h3 id="mode-title">Story Mode</h3>
+            <p id="mission-text">Collect the cash!</p>
+        </div>
+    </div>
+
+    <div id="online-screen" class="hidden">
+        <button class="back-btn" onclick="goBack()">ESC: Leave Lobby</button>
+        <div class="lobby-container">
+            <div class="lobby-header">
+                <span>GTA ONLINE LOBBY</span>
+                <div id="loader" class="spinner"></div>
+            </div>
+            <div class="player-list" id="bot-list"></div>
+            <button id="start-online-btn" onclick="launchOnlineMatch()">ENTER MATCH</button>
+        </div>
+    </div>
+
+    <script>
+        // --- GLOBAL SETTINGS ---
+        let userSettings = {
+            sensitivity: 1.0,
+            brightness: 0,
+            carColor: '#3498db',
+            trafficCount: 5
+        };
+
+        // --- SCREEN MANAGEMENT ---
+        const menuScreen = document.getElementById('menu-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const onlineScreen = document.getElementById('online-screen');
+        const settingsScreen = document.getElementById('settings-screen');
+        const botList = document.getElementById('bot-list');
+        const startOnlineBtn = document.getElementById('start-online-btn');
+        let botInterval;
+
+        function startGame(mode) {
+            menuScreen.classList.add('hidden');
+            if (mode === 'story') {
+                gameScreen.classList.remove('hidden');
+                initGame('story'); 
+            } else if (mode === 'online') {
+                onlineScreen.classList.remove('hidden');
+                simulateLobby();
+            }
+        }
+
+        function openSettings() {
+            menuScreen.classList.add('hidden');
+            settingsScreen.classList.remove('hidden');
+        }
+
+        function updateSettings() {
+            // Get values from DOM
+            userSettings.sensitivity = parseFloat(document.getElementById('sens-slider').value);
+            userSettings.brightness = parseFloat(document.getElementById('bright-slider').value);
+            userSettings.carColor = document.getElementById('color-picker').value;
+            userSettings.trafficCount = parseInt(document.getElementById('traffic-slider').value);
+
+            // Apply Brightness Immediately
+            document.getElementById('brightness-overlay').style.opacity = userSettings.brightness;
+            
+            // Apply Car Color Immediately
+            car.color = userSettings.carColor;
+        }
+
+        function goBack() {
+            gameScreen.classList.add('hidden');
+            onlineScreen.classList.add('hidden');
+            settingsScreen.classList.add('hidden');
+            menuScreen.classList.remove('hidden');
+            
+            stopGame();
+            clearInterval(botInterval);
+            botList.innerHTML = ''; 
+            document.getElementById('loader').style.display = 'block';
+            startOnlineBtn.style.display = 'none';
+        }
+
+        function launchOnlineMatch() {
+            onlineScreen.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+            initGame('online');
+        }
+
+        // --- LOBBY SIMULATION ---
+        const botNames = ["xX_Slayer_Xx", "NoobMaster69", "GregTheGriefer", "StickyBombz", "CopKilla_99", "TaxiDriver", "MomGetTheCamera"];
+        const ranks = [12, 55, 100, 340, 5, 800, 201];
+        let currentLobbyBots = [];
+
+        function simulateLobby() {
+            currentLobbyBots = []; 
+            addLobbyRow("YOU (Host)", 50);
+
+            let count = 0;
+            // Use traffic setting to determine lobby size
+            let maxBots = userSettings.trafficCount; 
+            if(maxBots === 0) maxBots = 1; 
+
+            botInterval = setInterval(() => {
+                if (count >= maxBots) {
+                    clearInterval(botInterval);
+                    document.getElementById('loader').style.display = 'none';
+                    startOnlineBtn.style.display = 'block'; 
+                    return;
+                }
+
+                const name = botNames[count % botNames.length];
+                const rank = ranks[Math.floor(Math.random() * ranks.length)];
+                
+                addLobbyRow(name, rank);
+                currentLobbyBots.push(name);
+                count++;
+            }, 400);
+        }
+
+        function addLobbyRow(name, rank) {
+            const row = document.createElement('div');
+            row.className = 'player-row';
+            row.innerHTML = `<span>${name} <span class="bot-tag">BOT</span></span><span style="color: #ffb700;">Rank ${rank}</span>`;
+            botList.prepend(row);
+        }
+
+        // ==========================================
+        // === GAME ENGINE ===
+        // ==========================================
+        
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let animationId;
+        
+        let gameMode = 'story';
+        let cash = 500;
+        let keys = { w: false, a: false, s: false, d: false };
+        let buildings = [];
+        let items = [];
+        let activeBots = [];
+
+        const car = {
+            x: 0, y: 0, width: 20, height: 35, angle: 0, speed: 0, maxSpeed: 8, friction: 0.95, 
+            baseRotationSpeed: 0.07, 
+            color: '#3498db'
+        };
+
+        function initGame(mode) {
+            gameMode = mode;
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            
+            car.x = canvas.width / 2;
+            car.y = canvas.height / 2;
+            car.speed = 0;
+            car.angle = 0;
+            car.color = userSettings.carColor; 
+
+            generateCity();
+
+            activeBots = [];
+            if (mode === 'online') {
+                document.getElementById('mode-title').innerText = "GTA ONLINE";
+                document.getElementById('mission-text').innerText = "Destroy the other players!";
+                
+                currentLobbyBots.forEach(name => spawnBotCar(name));
+            } else {
+                document.getElementById('mode-title').innerText = "Story Mode";
+                document.getElementById('mission-text').innerText = "Collect Cash Bundles.";
+            }
+
+            window.addEventListener('keydown', handleKeyDown);
+            window.addEventListener('keyup', handleKeyUp);
+            gameLoop();
+        }
+
+        function stopGame() {
+            cancelAnimationFrame(animationId);
+            window.removeEventListener('keydown', handleKeyDown);
+            window.removeEventListener('keyup', handleKeyUp);
+        }
+
+        function spawnBotCar(name) {
+            activeBots.push({
+                name: name,
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                angle: Math.random() * Math.PI * 2,
+                speed: 3 + Math.random() * 2,
+                color: `hsl(${Math.random() * 360}, 70%, 50%)`,
+                turnTimer: 0
+            });
+        }
+
+        function generateCity() {
+            buildings = [];
+            items = [];
+            for(let i=0; i<25; i++) {
+                buildings.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    w: 60 + Math.random() * 100,
+                    h: 60 + Math.random() * 100,
+                });
+            }
+            for(let i=0; i<8; i++) spawnItem();
+        }
+
+        function spawnItem() {
+            items.push({
+                x: 50 + Math.random() * (canvas.width - 100),
+                y: 50 + Math.random() * (canvas.height - 100),
+                radius: 10,
+                active: true
+            });
+        }
+
+        // --- INPUT ---
+        function handleKeyDown(e) {
+            if(e.key === 'w' || e.key === 'ArrowUp') keys.w = true;
+            if(e.key === 's' || e.key === 'ArrowDown') keys.s = true;
+            if(e.key === 'a' || e.key === 'ArrowLeft') keys.a = true;
+            if(e.key === 'd' || e.key === 'ArrowRight') keys.d = true;
+            if(e.key === 'Escape') goBack();
+        }
+        function handleKeyUp(e) {
+            if(e.key === 'w' || e.key === 'ArrowUp') keys.w = false;
+            if(e.key === 's' || e.key === 'ArrowDown') keys.s = false;
+            if(e.key === 'a' || e.key === 'ArrowLeft') keys.a = false;
+            if(e.key === 'd' || e.key === 'ArrowRight') keys.d = false;
+        }
+
+        // --- UPDATE ---
+        function update() {
+            // Apply sensitivity setting
+            let currentRotationSpeed = car.baseRotationSpeed * userSettings.sensitivity;
+
+            // Player Physics
+            if (keys.w) car.speed += 0.2;
+            if (keys.s) car.speed -= 0.2;
+            car.speed *= car.friction;
+            if (Math.abs(car.speed) > 0.1) {
+                const reverse = car.speed < 0 ? -1 : 1;
+                if (keys.a) car.angle -= currentRotationSpeed * reverse;
+                if (keys.d) car.angle += currentRotationSpeed * reverse;
+            }
+            car.x += Math.sin(car.angle) * car.speed;
+            car.y -= Math.cos(car.angle) * car.speed;
+
+            wrapObject(car);
+            checkBuildingCollision(car);
+            checkItemCollection();
+
+            // Bot Physics
+            activeBots.forEach(bot => {
+                bot.x += Math.sin(bot.angle) * bot.speed;
+                bot.y -= Math.cos(bot.angle) * bot.speed;
+                bot.turnTimer++;
+                if (bot.turnTimer > 60) {
+                    if (Math.random() > 0.7) bot.angle += (Math.random() - 0.5);
+                    bot.turnTimer = 0;
+                }
+                wrapObject(bot);
+                buildings.forEach(b => {
+                    if (bot.x > b.x && bot.x < b.x + b.w && bot.y > b.y && bot.y < b.y + b.h) {
+                        bot.angle += Math.PI; 
+                        bot.x += Math.sin(bot.angle) * 5; 
+                        bot.y -= Math.cos(bot.angle) * 5;
+                    }
+                });
+            });
+        }
+
+        function wrapObject(obj) {
+            if (obj.x > canvas.width) obj.x = 0;
+            if (obj.x < 0) obj.x = canvas.width;
+            if (obj.y > canvas.height) obj.y = 0;
+            if (obj.y < 0) obj.y = canvas.height;
+        }
+
+        function checkBuildingCollision(obj) {
+            buildings.forEach(b => {
+                if (obj.x > b.x && obj.x < b.x + b.w && obj.y > b.y && obj.y < b.y + b.h) {
+                    obj.speed *= -1.2; 
+                }
+            });
+        }
+
+        function checkItemCollection() {
+            items.forEach(item => {
+                if (!item.active) return;
+                if (Math.hypot(car.x - item.x, car.y - item.y) < 30) {
+                    item.active = false;
+                    cash += 500;
+                    document.getElementById('money-display').innerText = '$' + cash.toLocaleString();
+                    setTimeout(spawnItem, 2000);
+                }
+            });
+        }
+
+        // --- DRAW ---
+        function draw() {
+            ctx.fillStyle = '#222';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Buildings
+            ctx.fillStyle = '#444';
+            ctx.strokeStyle = '#111';
+            buildings.forEach(b => {
+                ctx.fillRect(b.x, b.y, b.w, b.h);
+                ctx.strokeRect(b.x, b.y, b.w, b.h);
+                ctx.fillStyle = '#333';
+                ctx.fillRect(b.x + 10, b.y + 10, b.w - 20, b.h - 20);
+                ctx.fillStyle = '#444';
+            });
+
+            items.forEach(item => {
+                if(item.active) {
+                    ctx.beginPath();
+                    ctx.fillStyle = '#4CAF50';
+                    ctx.arc(item.x, item.y, item.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = 'white';
+                    ctx.fillText('$', item.x-4, item.y+4);
+                }
+            });
+
+            activeBots.forEach(bot => drawCar(bot, true));
+            drawCar(car, false);
+        }
+
+        function drawCar(c, isBot) {
+            ctx.save();
+            ctx.translate(c.x, c.y);
+            
+            if (isBot) {
+                ctx.fillStyle = 'white';
+                ctx.font = '10px Arial';
+                ctx.fillText(c.name, -20, -25);
+            }
+
+            ctx.rotate(c.angle);
+            ctx.fillStyle = c.color;
+            ctx.fillRect(-10, -17, 20, 35); 
+            
+            ctx.fillStyle = '#88ccff'; 
+            ctx.fillRect(-8, -12, 16, 8);
+            
+            ctx.fillStyle = '#ffffcc'; 
+            ctx.fillRect(-9, -17, 5, 2);
+            ctx.fillRect(4, -17, 5, 2);
+
+            ctx.restore();
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        // Initialize settings display on load
+        document.addEventListener('DOMContentLoaded', updateSettings);
+    </script>
+</body>
+</html>
